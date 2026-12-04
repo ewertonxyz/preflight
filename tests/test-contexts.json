@@ -1,0 +1,249 @@
+{
+  "$comment": [
+    "The contexts the test suite can be run by, declared once and read by two things:",
+    "scripts/test.ps1, which runs one, and TestContextsTests, which refuses a source file",
+    "or a test namespace that no context claims.",
+    "",
+    "Why this file exists. The whole suite is one run of a few thousand tests, and the",
+    "longest project in it takes six times as long as the other three put together. Work",
+    "on the outcome cache has no reason to wait on the rule suite, and a suite nobody can",
+    "run narrowly is a suite people stop running - which is the failure this prevents, not",
+    "the seconds.",
+    "",
+    "Contexts overlap on purpose. They are a union and not a partition: a command handler",
+    "that installs a package is claimed by both 'cli' and 'pipelines', because somebody",
+    "working on either one needs it to pass. A context that under-runs is the only error",
+    "this file can make that matters, so every ambiguous namespace is claimed twice rather",
+    "than argued about once.",
+    "",
+    "One deliberate exception, and it is the only place in this file where speed won. The",
+    "seventeen tests that run every built-in rule over the fixture trees take forty-five",
+    "seconds; every other namespace in that project takes two. Carried by each of the three",
+    "narrow rule contexts they would make all three cost what the whole project costs,",
+    "which is the same as having no narrow context at all. They are claimed by the 'rules'",
+    "umbrella instead. The narrow three therefore prove the rule and its invariants and",
+    "not the fixture pass, and what covers that gap is the full run - which is what gates",
+    "a pull request, and which no context replaces.",
+    "",
+    "'specs' is a whole project rather than a list of scenarios, in every context that",
+    "names it. The scenario classes are generated from the feature titles at build time by",
+    "a name-mangling rule that belongs to the generator, so naming one here would mean",
+    "reimplementing somebody else's algorithm and having it rot silently. The whole project",
+    "is six seconds; reimplementing that rule is not worth five of them."
+  ],
+
+  "projects": {
+    "Preflight.Core.Tests": "tests/Preflight.Core.Tests",
+    "Preflight.Rules.Tests": "tests/Preflight.Rules.Tests",
+    "Preflight.Cli.Tests": "tests/Preflight.Cli.Tests",
+    "Preflight.Specs": "tests/Preflight.Specs"
+  },
+
+  "contexts": [
+    {
+      "name": "contract",
+      "covers": "The published contract every plugin compiles against, and the exception shape the command line maps to exit codes.",
+      "sources": [
+        "src/Preflight.Abstractions/",
+        "src/Preflight.Core/ConfigurationLoadException.cs"
+      ],
+      "namespaces": [
+        "Preflight.Core.Tests.Contract",
+        "Preflight.Core.Tests"
+      ],
+      "specs": false
+    },
+    {
+      "name": "policy",
+      "covers": "Policy documents, the precedence between layers, per-target overrides, the seal, and the local overlay.",
+      "sources": [
+        "src/Preflight.Core/Policy/",
+        "src/Preflight.Cli/Policy/"
+      ],
+      "namespaces": [
+        "Preflight.Core.Tests.Policy",
+        "Preflight.Cli.Tests.Policy"
+      ],
+      "specs": true
+    },
+    {
+      "name": "graph",
+      "covers": "The rule graph: levels, cycles, missing dependencies, transitive closure, and root-cause attribution.",
+      "sources": [
+        "src/Preflight.Core/Graph/"
+      ],
+      "namespaces": [
+        "Preflight.Core.Tests.Graph"
+      ],
+      "specs": true
+    },
+    {
+      "name": "execution",
+      "covers": "Discovery, the runner and the executor, verdict aggregation, skip propagation, and the services a rule receives.",
+      "sources": [
+        "src/Preflight.Core/Execution/"
+      ],
+      "namespaces": [
+        "Preflight.Core.Tests.Execution"
+      ],
+      "specs": true
+    },
+    {
+      "name": "caching",
+      "covers": "The rule outcome cache: its store, its fingerprint, and the executor path that consults it.",
+      "sources": [
+        "src/Preflight.Core/Caching/"
+      ],
+      "namespaces": [
+        "Preflight.Core.Tests.Caching"
+      ],
+      "specs": true
+    },
+    {
+      "name": "history",
+      "covers": "The run history: what is written per run, how it is read back, and the report built over it.",
+      "sources": [
+        "src/Preflight.Core/History/"
+      ],
+      "namespaces": [
+        "Preflight.Core.Tests.History"
+      ],
+      "specs": true
+    },
+    {
+      "name": "changes",
+      "covers": "The changed-file source that pre-submit rules are given.",
+      "sources": [
+        "src/Preflight.Core/Changes/"
+      ],
+      "namespaces": [
+        "Preflight.Core.Tests.Changes"
+      ],
+      "specs": false
+    },
+    {
+      "name": "plugins",
+      "covers": "Plugin discovery, the isolated load context, the version compatibility table, and the refusals.",
+      "sources": [
+        "src/Preflight.Core/Plugins/",
+        "src/Preflight.Cli/Commands/PluginLoading.cs"
+      ],
+      "namespaces": [
+        "Preflight.Core.Tests.Plugins",
+        "Preflight.Cli.Tests.Plugins"
+      ],
+      "specs": true
+    },
+    {
+      "name": "rules",
+      "covers": "Every built-in rule, the shared finding text, and the invariants that hold across all of them.",
+      "sources": [
+        "src/Preflight.Rules/BuiltInRuleIds.cs",
+        "src/Preflight.Rules/FindingText.cs",
+        "samples/"
+      ],
+      "namespaces": [
+        "Preflight.Rules.Tests",
+        "Preflight.Rules.Tests.Build",
+        "Preflight.Rules.Tests.PreSubmit",
+        "Preflight.Rules.Tests.Workspace",
+        "Preflight.Rules.Tests.Samples",
+        "Preflight.Rules.Tests.Integration"
+      ],
+      "specs": false
+    },
+    {
+      "name": "rules-build",
+      "covers": "The build-readiness rules and the invariants over all rules. Leaves the fixture pass to 'rules'.",
+      "sources": [
+        "src/Preflight.Rules/Build/"
+      ],
+      "namespaces": [
+        "Preflight.Rules.Tests",
+        "Preflight.Rules.Tests.Build"
+      ],
+      "specs": false
+    },
+    {
+      "name": "rules-pre-submit",
+      "covers": "The pre-submit rules and the invariants over all rules. Leaves the fixture pass to 'rules'.",
+      "sources": [
+        "src/Preflight.Rules/PreSubmit/"
+      ],
+      "namespaces": [
+        "Preflight.Rules.Tests",
+        "Preflight.Rules.Tests.PreSubmit"
+      ],
+      "specs": false
+    },
+    {
+      "name": "rules-workspace",
+      "covers": "The workspace rules, the git helpers they share, and the invariants over all rules. Leaves the fixture pass to 'rules'.",
+      "sources": [
+        "src/Preflight.Rules/Workspace/",
+        "src/Preflight.Rules/Vcs/"
+      ],
+      "namespaces": [
+        "Preflight.Rules.Tests",
+        "Preflight.Rules.Tests.Workspace",
+        "Preflight.Rules.Tests.Samples"
+      ],
+      "specs": false
+    },
+    {
+      "name": "cli",
+      "covers": "Argument parsing, dispatch, the command handlers, the exit code contract, and the files the tool writes into a workspace.",
+      "sources": [
+        "src/Preflight.Cli/CommandDispatcher.cs",
+        "src/Preflight.Cli/CommandLineNames.cs",
+        "src/Preflight.Cli/PreflightCommandLine.cs",
+        "src/Preflight.Cli/Program.cs",
+        "src/Preflight.Cli/Commands/",
+        "src/Preflight.Cli/Model/",
+        "src/Preflight.Cli/Parsing/"
+      ],
+      "namespaces": [
+        "Preflight.Cli.Tests",
+        "Preflight.Cli.Tests.Commands",
+        "Preflight.Cli.Tests.Model",
+        "Preflight.Cli.Tests.Parsing"
+      ],
+      "specs": true
+    },
+    {
+      "name": "reporting",
+      "covers": "Every renderer and the bytes it produces: the console report, the JSON and SARIF documents, the graph output, the history report.",
+      "sources": [
+        "src/Preflight.Cli/Reporting/"
+      ],
+      "namespaces": [
+        "Preflight.Cli.Tests.Reporting"
+      ],
+      "specs": true
+    },
+    {
+      "name": "pipelines",
+      "covers": "Pipeline packaging, installation, version resolution, selection, the picker, and the stores they write through.",
+      "sources": [
+        "src/Preflight.Cli/Pipelines/",
+        "src/Preflight.Cli/Storage/",
+        "src/Preflight.Cli/Services/",
+        "src/Preflight.Cli/Interactive/"
+      ],
+      "namespaces": [
+        "Preflight.Cli.Tests.Pipelines",
+        "Preflight.Cli.Tests.Storage",
+        "Preflight.Cli.Tests.Interactive",
+        "Preflight.Cli.Tests.Commands"
+      ],
+      "specs": true
+    },
+    {
+      "name": "specs",
+      "covers": "The behaviour scenarios, through the real executable. Claims no source of its own: every scenario is behaviour some other context also owns a unit test for.",
+      "sources": [],
+      "namespaces": [],
+      "specs": true
+    }
+  ]
+}

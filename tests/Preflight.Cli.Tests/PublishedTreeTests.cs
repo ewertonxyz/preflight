@@ -1,8 +1,8 @@
 namespace Preflight.Cli.Tests;
 
-using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
+using Preflight.TestSupport;
 using static Preflight.TestSupport.RepositoryLayout;
 
 /// <summary>
@@ -188,7 +188,7 @@ public sealed class PublishedTreeTests
     private static readonly Lazy<IReadOnlyList<(string Hash, string Message)>> CommitMessages =
         new(() =>
         [
-            .. from record in Git("log", "--format=%H%x1f%B%x00").Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .. from record in TrackedTree.Git("log", "--format=%H%x1f%B%x00").Split('\0', StringSplitOptions.RemoveEmptyEntries)
                let parts = record.Split('\x1f', 2)
                where parts.Length == 2
                select (parts[0].Trim(), parts[1]),
@@ -219,9 +219,7 @@ public sealed class PublishedTreeTests
     /// </remarks>
     [Fact]
     public void Goldens_CarryNoCarriageReturn() =>
-        Git("ls-files", "--", GoldenFiles)
-            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
-            .Select(path => path.Trim())
+        TrackedTree.Paths(GoldenFiles)
             .Where(ContainsCarriageReturn)
             .ShouldBeEmpty(
                 "a golden checked out as CRLF fails every reporter test at once, and that " +
@@ -364,12 +362,10 @@ public sealed class PublishedTreeTests
     }
 
     /// <remarks>
-    /// <c>git ls-files</c> and not a directory walk. A walk would have to be
-    /// told about build output, the artifacts folder and every path this
-    /// repository keeps out of the tree, and that list would rot; git already
-    /// holds the only answer that is correct by definition. A checkout is what
-    /// this repository always is, so a missing git is a broken environment
-    /// rather than a case to tolerate quietly — the exception says so.
+    /// The file set comes from <see cref="TrackedTree"/>, which asks git rather
+    /// than walking directories, for the reason written there. A tracked path
+    /// that is not a file on disk — a submodule entry, a symlink to nowhere —
+    /// is skipped rather than read.
     /// </remarks>
     private static IReadOnlyList<(string Path, string[] Lines)> ReadTrackedFiles()
     {
@@ -377,50 +373,10 @@ public sealed class PublishedTreeTests
 
         return
         [
-            .. from relative in Git("ls-files").Split('\n', StringSplitOptions.RemoveEmptyEntries)
-               let path = Path.Combine(root, relative.Trim())
+            .. from relative in TrackedTree.Paths()
+               let path = Path.Combine(root, relative)
                where File.Exists(path)
-               select (relative.Trim(), File.ReadAllLines(path)),
+               select (relative, File.ReadAllLines(path)),
         ];
-    }
-
-    /// <summary>
-    /// Runs git in the repository root and returns what it wrote to standard
-    /// output.
-    /// </summary>
-    /// <remarks>
-    /// A checkout is what this repository always is, so a git that will not run
-    /// is a broken environment rather than a case to tolerate quietly. The
-    /// exception says which command failed and why the test wanted it, because
-    /// the alternative is somebody deleting a guard they cannot explain.
-    /// </remarks>
-    private static string Git(params string[] arguments)
-    {
-        var root = RepositoryRoot();
-        var startInfo = new ProcessStartInfo("git")
-        {
-            WorkingDirectory = root,
-            RedirectStandardOutput = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-
-        foreach (var argument in arguments)
-        {
-            startInfo.ArgumentList.Add(argument);
-        }
-
-        using var process = Process.Start(startInfo)
-            ?? throw new InvalidOperationException("git did not start.");
-
-        var output = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
-
-        return process.ExitCode == 0
-            ? output
-            : throw new InvalidOperationException(
-                $"'git {string.Join(' ', arguments)}' failed in '{root}' with exit code " +
-                $"{process.ExitCode}. These guards read the tracked file list and the commit " +
-                "messages, so they need a git checkout.");
     }
 }

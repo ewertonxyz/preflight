@@ -372,8 +372,38 @@ rule's own assembly, so a rebuilt plugin is never handed its predecessor's verdi
 Restore, format check, build under warnings-as-errors, the whole suite, then coverage,
 stopping at the first failure.
 
-The suite is **2369 tests**: unit, contract, exact-console-bytes, and Gherkin scenarios
+The suite is **2377 tests**: unit, contract, exact-console-bytes, and Gherkin scenarios
 driving the published executable.
+
+```powershell
+.\scripts\test.ps1 -List
+.\scripts\test.ps1 -Context caching
+.\scripts\test.ps1 -Changed
+```
+
+It also runs a subsystem at a time. A context is a subsystem rather than a project — `policy`
+runs the policy tests of both the core and the command line — and the sixteen of them are
+declared in `tests/test-contexts.json`, each with a line saying what it covers. `-Changed`
+picks them from the working tree. `verify.ps1 -Context <name>` runs restore, format check and
+build over the whole solution, then only that context.
+
+This is the edit loop and never the gate. Given a context the script skips coverage and says
+why: a percentage over part of a suite is not a smaller truth, it is a different number
+wearing the face of the one people quote. What closes a pull request is `verify.ps1` with no
+context.
+
+The narrow contexts cost two to eleven seconds against the full suite's thirty-six. Measuring
+them is also what found the suite's real bottleneck: of the forty-six seconds the rule tests
+take, forty-five are **seventeen tests** — the ones that run every built-in rule over the
+fixture trees. Every other namespace in that project costs two.
+
+What makes this safe is the guard rather than the script. Running part of a suite has one
+failure mode, and it is a run reporting success over tests it never executed. That happens the
+moment the manifest drifts from the tree — a folder nobody declared, a namespace renamed with
+the declaration left behind — and it happens silently, because a filter matching too little
+still exits zero. `TestContextsTests` asserts the manifest against what git says the
+repository tracks, in both directions: nothing declared is left without tests behind it, and
+nothing with tests is left unclaimed. All eight of its assertions have been watched to fail.
 
 Coverage is collected per test project with `coverlet.console` and rendered with
 `ReportGenerator`, both pinned in `.config/dotnet-tools.json`. The four test projects are
